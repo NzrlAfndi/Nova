@@ -40,8 +40,8 @@ func (a *App) Run() {
 
 func (a *App) runDev() {
 	appDir := "src/app"
-	a.mux.Handle("/_nova/", http.StripPrefix("/_nova/", http.FileServer(http.Dir(".nova/dist"))))
-	a.mux.Handle("/public/", http.StripPrefix("/public/", http.FileServer(http.Dir("public"))))
+	a.mux.Handle("GET /_nova/", http.StripPrefix("/_nova/", http.FileServer(http.Dir(".nova/dist"))))
+	a.mux.Handle("GET /public/", http.StripPrefix("/public/", http.FileServer(http.Dir("public"))))
 
 	err := filepath.WalkDir(appDir, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -63,11 +63,13 @@ func (a *App) runDev() {
 		jsPublicURL := "/_nova/" + filepath.ToSlash(strings.TrimPrefix(outJS, ".nova/dist/"))
 		fmt.Printf("  ➜ Route: %-18s (%s)\n", routeURL, path)
 
-		a.mux.HandleFunc("GET "+routeURL, func(w http.ResponseWriter, r *http.Request) {
-			if routeURL == "/" && r.URL.Path != "/" {
-				http.NotFound(w, r)
-				return
-			}
+		// --- BAGIAN YANG DIPERBARUI ---
+		pattern := "GET " + routeURL
+		if routeURL == "/" {
+			pattern = "GET /{$}"
+		}
+
+		a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			html := fmt.Sprintf(`<!DOCTYPE html>
 <html lang="id">
@@ -95,6 +97,8 @@ func (a *App) runDev() {
 </html>`, jsPublicURL)
 			_, _ = w.Write([]byte(html))
 		})
+		// ------------------------------
+
 		return nil
 	})
 

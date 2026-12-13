@@ -62,6 +62,7 @@ func main() {
 
 	run(projectName, "go", "mod", "init", projectName)
 	run(projectName, "go", "get", repoModule+"@latest")
+	run(projectName, "go", "mod", "tidy")
 
 	fmt.Printf("\n✅ Done! Run Project With Command:\n  cd %s\n  go run . dev\n", projectName)
 }
