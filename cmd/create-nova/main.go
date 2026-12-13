@@ -196,6 +196,11 @@ export function StatusCard({ label, endpoint, value, detail, icon }: StatusCardP
 const tplPageTsx = `import { useState, useEffect } from '$nova/ui';
 import { StatusCard } from '../components/StatusCard';
 
+export const metadata = {
+  title: 'Nova Framework — Full-Stack Go + TSX',
+  description: 'A lightweight, zero-node_modules full-stack web framework powered by Go and TSX.',
+};
+
 export default function HomePage() {
   const [cursor, setCursor] = useState({ x: -1000, y: -1000 });
   const [health, setHealth] = useState({ status: 'Loading...', message: 'Connecting to /api/health', timestamp: '-' });
@@ -249,8 +254,8 @@ export default function HomePage() {
           pointerEvents: 'none',
           backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.42) 1.25px, transparent 1.25px)',
           backgroundSize: '24px 24px',
-          WebkitMaskImage: ` + "`radial-gradient(240px circle at ${cursor.x}px ${cursor.y}px, black 0%, transparent 100%)`" + `,
-          maskImage: ` + "`radial-gradient(240px circle at ${cursor.x}px ${cursor.y}px, black 0%, transparent 100%)`" + `,
+          WebkitMaskImage: ` + "`radial-gradient(240px circle at ${cursor.x}px${cursor.y}px, black 0%, transparent 100%)`" + `,
+          maskImage: ` + "`radial-gradient(240px circle at ${cursor.x}px${cursor.y}px, black 0%, transparent 100%)`" + `,
         }}
       />
 

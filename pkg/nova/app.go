@@ -17,10 +17,11 @@ import (
 
 var (
 	dynamicSegRe   = regexp.MustCompile(`\[([^\]]+)\]`)
+	metaTitleRe    = regexp.MustCompile(`(?s)export\s+const\s+metadata\s*=\s*\{.*?title\s*:\s*['"` + "`" + `]([^'"` + "`" + `]+)['"` + "`" + `]`)
+	metaDescRe     = regexp.MustCompile(`(?s)export\s+const\s+metadata\s*=\s*\{.*?description\s*:\s*['"` + "`" + `]([^'"` + "`" + `]+)['"` + "`" + `]`)
 	routeCallbacks []func(*App)
 )
 
-// RegisterGeneratedRoutes is called automatically by nova_routes_gen.go.
 func RegisterGeneratedRoutes(fn func(*App)) {
 	routeCallbacks = append(routeCallbacks, fn)
 }
@@ -28,20 +29,26 @@ func RegisterGeneratedRoutes(fn func(*App)) {
 type HandlerFunc func(c *Context)
 
 type App struct {
-	mux         *http.ServeMux
-	lastBuildAt int64
-	mu          sync.RWMutex
+	mux          *http.ServeMux
+	metaHandlers map[string]MetaFunc
+	lastBuildAt  int64
+	mu           sync.RWMutex
 }
 
 func New() *App {
 	app := &App{
-		mux:         http.NewServeMux(),
-		lastBuildAt: time.Now().UnixMilli(),
+		mux:          http.NewServeMux(),
+		metaHandlers: make(map[string]MetaFunc),
+		lastBuildAt:  time.Now().UnixMilli(),
 	}
 	for _, cb := range routeCallbacks {
 		cb(app)
 	}
 	return app
+}
+
+func (a *App) PageMeta(routePattern string, fn MetaFunc) {
+	a.metaHandlers[routePattern] = fn
 }
 
 func (a *App) GET(path string, h HandlerFunc)     { a.handle("GET", path, h) }
@@ -92,6 +99,7 @@ func (a *App) Run() {
 	if len(routeCallbacks) == 0 {
 		a.registerDefaultHealth()
 	}
+	a.registerPages(true)
 	fmt.Println("Nova production server listening on http://localhost:8080")
 	_ = http.ListenAndServe(":8080", a.mux)
 }
@@ -122,13 +130,9 @@ func (a *App) runDev() {
 		return
 	}
 
-	appDir := "src/app"
 	if len(routeCallbacks) == 0 {
 		a.registerDefaultHealth()
 	}
-
-	a.mux.Handle("GET /_nova/", http.StripPrefix("/_nova/", http.FileServer(http.Dir(".nova/dist"))))
-	a.mux.Handle("GET /public/", http.StripPrefix("/public/", http.FileServer(http.Dir("public"))))
 
 	a.mux.HandleFunc("GET /_nova_hmr", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.RLock()
@@ -138,7 +142,19 @@ func (a *App) runDev() {
 		_, _ = fmt.Fprintf(w, "%d", ts)
 	})
 
-	pages, err := a.compileAllPages(appDir, false)
+	a.registerPages(false)
+	go a.watchFiles("src", "src/app")
+
+	a.printRegisteredAPIs()
+	fmt.Println("\nNova dev server running at http://localhost:8080")
+	_ = http.ListenAndServe(":8080", a.mux)
+}
+
+func (a *App) registerPages(isProd bool) {
+	a.mux.Handle("GET /_nova/", http.StripPrefix("/_nova/", http.FileServer(http.Dir(".nova/dist"))))
+	a.mux.Handle("GET /public/", http.StripPrefix("/public/", http.FileServer(http.Dir("public"))))
+
+	pages, err := a.compileAllPages("src/app", isProd)
 	if err != nil {
 		fmt.Println("Compile error:", err)
 		os.Exit(1)
@@ -146,8 +162,10 @@ func (a *App) runDev() {
 
 	for routeURL, info := range pages {
 		rURL := routeURL
-		jsURL := info.jsPublicURL
-		fmt.Printf("  -> Page : %-20s (%s)\n", rURL, info.srcPath)
+		page := info
+		if !isProd {
+			fmt.Printf("  -> Page : %-20s (%s)\n", rURL, page.srcPath)
+		}
 
 		pattern := "GET " + rURL
 		if rURL == "/" {
@@ -155,13 +173,32 @@ func (a *App) runDev() {
 		}
 
 		a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			meta := page.staticMeta
+			if metaFn, exists := a.metaHandlers[rURL]; exists {
+				meta = metaFn(&Context{W: w, R: r})
+			}
+
+			hmrScript := ""
+			if !isProd {
+				hmrScript = `
+    let lastTs = null;
+    setInterval(async () => {
+      try {
+        const res = await fetch('/_nova_hmr');
+        const ts = await res.text();
+        if (lastTs && lastTs !== ts) location.reload();
+        lastTs = ts;
+      } catch (_) {}
+    }, 1000);`
+			}
+
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			html := fmt.Sprintf(`<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Nova App</title>
+  %s
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     body { background: #030304; color: #fafafa; font-family: system-ui, -apple-system, sans-serif; }
@@ -181,29 +218,13 @@ func (a *App) runDev() {
   <script type="module">
     import { render, h } from 'preact';
     import Page from '%s';
-    render(h(Page, {}), document.getElementById('root'));
-
-    let lastTs = null;
-    setInterval(async () => {
-      try {
-        const res = await fetch('/_nova_hmr');
-        const ts = await res.text();
-        if (lastTs && lastTs !== ts) location.reload();
-        lastTs = ts;
-      } catch (_) {}
-    }, 1000);
+    render(h(Page, {}), document.getElementById('root'));%s
   </script>
 </body>
-</html>`, jsURL)
+</html>`, meta.renderHTML(), page.jsPublicURL, hmrScript)
 			_, _ = w.Write([]byte(html))
 		})
 	}
-
-	go a.watchFiles("src", appDir)
-
-	a.printRegisteredAPIs()
-	fmt.Println("\nNova dev server running at http://localhost:8080")
-	_ = http.ListenAndServe(":8080", a.mux)
 }
 
 func (a *App) printRegisteredAPIs() {
@@ -224,6 +245,7 @@ func (a *App) printRegisteredAPIs() {
 type pageInfo struct {
 	srcPath     string
 	jsPublicURL string
+	staticMeta  Meta
 }
 
 func (a *App) compileAllPages(appDir string, isProd bool) (map[string]pageInfo, error) {
@@ -246,10 +268,30 @@ func (a *App) compileAllPages(appDir string, isProd bool) (map[string]pageInfo, 
 		}
 
 		jsPublicURL := "/_nova/" + filepath.ToSlash(strings.TrimPrefix(outJS, ".nova/dist/"))
-		pages[routeURL] = pageInfo{srcPath: path, jsPublicURL: jsPublicURL}
+		pages[routeURL] = pageInfo{
+			srcPath:     path,
+			jsPublicURL: jsPublicURL,
+			staticMeta:  extractStaticMeta(path),
+		}
 		return nil
 	})
 	return pages, err
+}
+
+func extractStaticMeta(tsxPath string) Meta {
+	raw, err := os.ReadFile(tsxPath)
+	if err != nil {
+		return Meta{}
+	}
+	src := string(raw)
+	var m Meta
+	if match := metaTitleRe.FindStringSubmatch(src); len(match) > 1 {
+		m.Title = match[1]
+	}
+	if match := metaDescRe.FindStringSubmatch(src); len(match) > 1 {
+		m.Description = match[1]
+	}
+	return m
 }
 
 func (a *App) watchFiles(watchRoot, appDir string) {
@@ -322,7 +364,12 @@ func (a *App) runMakePage(args []string) {
 	_ = os.MkdirAll(targetDir, 0755)
 
 	pageFile := filepath.Join(targetDir, "page.tsx")
-	content := fmt.Sprintf(`export default function Page() {
+	content := fmt.Sprintf(`export const metadata = {
+  title: '%s | Nova App',
+  description: 'Page generated by Nova Framework',
+};
+
+export default function Page() {
   return (
     <main style={{ maxWidth: '720px', margin: '4rem auto', padding: '0 1.5rem' }}>
       <h1 style={{ fontSize: '2rem', fontWeight: 700 }}>/%s</h1>
@@ -332,7 +379,7 @@ func (a *App) runMakePage(args []string) {
     </main>
   );
 }
-`, routePath, routePath)
+`, routePath, routePath, routePath)
 	_ = os.WriteFile(pageFile, []byte(content), 0644)
 	fmt.Printf("Created page: %s\n", pageFile)
 }

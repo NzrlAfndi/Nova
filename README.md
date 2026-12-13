@@ -1,12 +1,13 @@
 # Nova
 
-A lightweight, full-stack Go and TSX web framework engineered for speed, simplicity, and zero `node_modules` overhead. Nova combines Go 1.22+ `net/http` routing, embedded `esbuild` compilation, and automatic API route code generation into a single cohesive workflow.
+A lightweight, full-stack Go and TSX web framework engineered for speed, simplicity, and zero `node_modules` overhead. Nova combines Go 1.22+ `net/http` routing, embedded `esbuild` compilation, server-side SEO injection, and automatic API route code generation into a single cohesive workflow.
 
 ## Key Features
 
 - **Zero `node_modules` Architecture:** Bundles TypeScript and TSX directly in Go via `esbuild` and resolves UI dependencies cleanly through browser `importmap`.
 - **File-Based App Router:** Maps `src/app/**/page.tsx` automatically to URL routes, including support for dynamic segments (`[id]`) and route groups (`(group)`).
 - **Automatic API Code Generation:** Scans `src/app/api/**/route.go` for exported HTTP handlers (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) and generates `nova_routes_gen.go` automatically.
+- **Server-Side SEO & Metadata:** Injects `<title>`, meta descriptions, Open Graph tags, canonical URLs, and JSON-LD structured data on the server from static TSX exports or dynamic Go controllers.
 - **Built-In CLI Generators:** Scaffold pages, API routes, and controllers directly from your project binary without external global tools.
 - **Live Rebuild & Auto-Reload:** Watches `src/` for changes, recompiles TSX bundles on the fly, and refreshes active browser sessions automatically.
 - **Single-Binary Production Builds:** Compiles frontend assets and the Go HTTP server into one standalone executable.
@@ -20,7 +21,7 @@ A lightweight, full-stack Go and TSX web framework engineered for speed, simplic
 Initialize a new Nova application using the official scaffolding CLI:
 
 ```bash
-go run https://github.com/NzrlAfndi/Nova/cmd/create-nova@latest my-nova-app
+go run [github.com/NzrlAfndi/Nova/cmd/create-nova@latest](https://github.com/NzrlAfndi/Nova/cmd/create-nova@latest) my-nova-app
 cd my-nova-app
 go run . dev
 ```
@@ -74,7 +75,7 @@ Export standard HTTP method functions (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) 
 ```go
 package users
 
-import "https://github.com/NzrlAfndi/Nova/pkg/nova"
+import "[github.com/NzrlAfndi/Nova/pkg/nova](https://github.com/NzrlAfndi/Nova/pkg/nova)"
 
 func GET(c *nova.Context) {
 	c.JSON(200, map[string]any{
@@ -92,6 +93,54 @@ Nova automatically detects the file during `dev`, `build`, or `make:api` and reg
 - `c.Query(key)` — Retrieve URL query string parameters.
 - `c.Bind(&dst)` — Decode a JSON request body into a Go struct or map.
 - `c.Parallel(fn1, fn2, ...)` — Execute multiple independent tasks concurrently using goroutines.
+
+## SEO & Metadata
+
+Nova renders SEO tags directly into the HTML `<head>` on the server before serving the response to browsers and search engine crawlers.
+
+### Static Page Metadata (TSX)
+
+Export a `metadata` object inside any `page.tsx` file:
+
+```tsx
+export const metadata = {
+  title: 'About | Nova App',
+  description: 'Learn more about our full-stack Go and TSX architecture.',
+};
+
+export default function AboutPage() {
+  return <h1>About</h1>;
+}
+```
+
+### Dynamic Metadata from Controllers (Go)
+
+Bind a resolver function via `app.PageMeta` to generate metadata dynamically from database queries or business logic:
+
+```go
+package main
+
+import (
+	"[github.com/NzrlAfndi/Nova/pkg/nova](https://github.com/NzrlAfndi/Nova/pkg/nova)"
+)
+
+func main() {
+	app := nova.New()
+
+	app.PageMeta("/products/{slug}", func(c *nova.Context) nova.Meta {
+		slug := c.Param("slug")
+		return nova.Meta{
+			Title:       slug + " | Nova Store",
+			Description: "Product details for " + slug,
+			Canonical:   "[https://example.com/products/](https://example.com/products/)" + slug,
+			OGType:      "product",
+			OGImage:     "[https://example.com/public/preview.png](https://example.com/public/preview.png)",
+		}
+	})
+
+	app.Run()
+}
+```
 
 ## Production Deployment
 
