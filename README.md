@@ -20,7 +20,7 @@ A lightweight, full-stack Go and TSX web framework engineered for speed, simplic
 Initialize a new Nova application using the official scaffolding CLI:
 
 ```bash
-go run [github.com/NzrlAfndi/Nova/cmd/create-nova@latest](https://github.com/NzrlAfndi/Nova/cmd/create-nova@latest) my-nova-app
+go run https://github.com/NzrlAfndi/Nova/cmd/create-nova@latest my-nova-app
 cd my-nova-app
 go run . dev
 ```
@@ -74,7 +74,7 @@ Export standard HTTP method functions (`GET`, `POST`, `PUT`, `PATCH`, `DELETE`) 
 ```go
 package users
 
-import "[github.com/NzrlAfndi/Nova/pkg/nova](https://github.com/NzrlAfndi/Nova/pkg/nova)"
+import "https://github.com/NzrlAfndi/Nova/pkg/nova"
 
 func GET(c *nova.Context) {
 	c.JSON(200, map[string]any{
