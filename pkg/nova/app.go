@@ -20,6 +20,7 @@ var (
 	routeCallbacks []func(*App)
 )
 
+// RegisterGeneratedRoutes is called automatically by nova_routes_gen.go.
 func RegisterGeneratedRoutes(fn func(*App)) {
 	routeCallbacks = append(routeCallbacks, fn)
 }
@@ -91,14 +92,14 @@ func (a *App) Run() {
 	if len(routeCallbacks) == 0 {
 		a.registerDefaultHealth()
 	}
-	fmt.Println("🚀 Nova Production Server berjalan di http://localhost:8080")
+	fmt.Println("Nova production server listening on http://localhost:8080")
 	_ = http.ListenAndServe(":8080", a.mux)
 }
 
 func (a *App) registerDefaultHealth() {
 	a.GET("/api/health", func(c *Context) {
 		c.JSON(200, map[string]any{
-			"status":    "ok",
+			"status":    "Online",
 			"framework": "Nova",
 			"timestamp": time.Now().Format(time.RFC3339),
 		})
@@ -106,10 +107,9 @@ func (a *App) registerDefaultHealth() {
 }
 
 func (a *App) runDev() {
-	// Sinkronkan file route.go ke nova_routes_gen.go sebelum server jalan
 	changed, err := GenerateRoutes()
 	if err != nil {
-		fmt.Println("❌ Route codegen error:", err)
+		fmt.Println("Route codegen error:", err)
 		os.Exit(1)
 	}
 	if changed && os.Getenv("NOVA_RELOADED") != "1" {
@@ -140,14 +140,14 @@ func (a *App) runDev() {
 
 	pages, err := a.compileAllPages(appDir, false)
 	if err != nil {
-		fmt.Println("❌ Compile error:", err)
+		fmt.Println("Compile error:", err)
 		os.Exit(1)
 	}
 
 	for routeURL, info := range pages {
 		rURL := routeURL
 		jsURL := info.jsPublicURL
-		fmt.Printf("  ➜ Page : %-20s (%s)\n", rURL, info.srcPath)
+		fmt.Printf("  -> Page : %-20s (%s)\n", rURL, info.srcPath)
 
 		pattern := "GET " + rURL
 		if rURL == "/" {
@@ -157,14 +157,14 @@ func (a *App) runDev() {
 		a.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			html := fmt.Sprintf(`<!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Nova App</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
-    body { background: #09090b; color: #fafafa; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #030304; color: #fafafa; font-family: system-ui, -apple-system, sans-serif; }
   </style>
 </head>
 <body>
@@ -202,7 +202,7 @@ func (a *App) runDev() {
 	go a.watchFiles("src", appDir)
 
 	a.printRegisteredAPIs()
-	fmt.Println("\n⚡ Nova Dev Server aktif di http://localhost:8080")
+	fmt.Println("\nNova dev server running at http://localhost:8080")
 	_ = http.ListenAndServe(":8080", a.mux)
 }
 
@@ -216,7 +216,7 @@ func (a *App) printRegisteredAPIs() {
 		if rel != "." {
 			url = dirToRouteURL(filepath.Join("api", rel))
 		}
-		fmt.Printf("  ➜ API  : %-20s (%s)\n", url, path)
+		fmt.Printf("  -> API  : %-20s (%s)\n", url, path)
 		return nil
 	})
 }
@@ -260,15 +260,15 @@ func (a *App) watchFiles(watchRoot, appDir string) {
 		if curMod > lastMod {
 			lastMod = curMod
 			if _, err := GenerateRoutes(); err != nil {
-				fmt.Println("⚠️  Route sync error:", err)
+				fmt.Println("Route sync error:", err)
 			}
 			if _, err := a.compileAllPages(appDir, false); err != nil {
-				fmt.Println("⚠️  Rebuild error:", err)
+				fmt.Println("Rebuild error:", err)
 			} else {
 				a.mu.Lock()
 				a.lastBuildAt = time.Now().UnixMilli()
 				a.mu.Unlock()
-				fmt.Println("🔄 Perubahan terdeteksi — TSX berhasil di-rebuild")
+				fmt.Println("Change detected - TSX bundles rebuilt")
 			}
 		}
 	}
@@ -291,14 +291,14 @@ func scanLatestModTime(root string) int64 {
 }
 
 func (a *App) runBuild() {
-	fmt.Println("🔌 Menyinkronkan API routes...")
+	fmt.Println("Synchronizing API routes...")
 	if _, err := GenerateRoutes(); err != nil {
-		fmt.Println("❌ Route codegen gagal:", err)
+		fmt.Println("Route codegen failed:", err)
 		os.Exit(1)
 	}
-	fmt.Println("📦 Mem-build aset TSX production...")
+	fmt.Println("Building production TSX assets...")
 	if _, err := a.compileAllPages("src/app", true); err != nil {
-		fmt.Println("❌ Build gagal:", err)
+		fmt.Println("Build failed:", err)
 		os.Exit(1)
 	}
 	_ = os.MkdirAll("dist", 0755)
@@ -306,15 +306,15 @@ func (a *App) runBuild() {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		fmt.Println("❌ Gagal compile binary Go:", err)
+		fmt.Println("Failed to compile Go binary:", err)
 		os.Exit(1)
 	}
-	fmt.Println("✅ Build selesai! Binary siap dijalankan di: ./dist/app")
+	fmt.Println("Build complete! Production binary ready at ./dist/app")
 }
 
 func (a *App) runMakePage(args []string) {
 	if len(args) == 0 {
-		fmt.Println("Gunakan: go run . make:page <nama-route>")
+		fmt.Println("Usage: go run . make:page <route-name>")
 		os.Exit(1)
 	}
 	routePath := strings.Trim(args[0], "/")
@@ -325,21 +325,21 @@ func (a *App) runMakePage(args []string) {
 	content := fmt.Sprintf(`export default function Page() {
   return (
     <main style={{ maxWidth: '720px', margin: '4rem auto', padding: '0 1.5rem' }}>
-      <h1 style={{ fontSize: '2rem', fontWeight: 700 }}>Halaman /%s</h1>
+      <h1 style={{ fontSize: '2rem', fontWeight: 700 }}>/%s</h1>
       <p style={{ color: '#a1a1aa', marginTop: '0.5rem' }}>
-        Edit file <code>src/app/%s/page.tsx</code> untuk mengubah tampilan ini.
+        Edit <code>src/app/%s/page.tsx</code> to customize this page.
       </p>
     </main>
   );
 }
 `, routePath, routePath)
 	_ = os.WriteFile(pageFile, []byte(content), 0644)
-	fmt.Printf("✅ Page dibuat: %s\n", pageFile)
+	fmt.Printf("Created page: %s\n", pageFile)
 }
 
 func (a *App) runMakeAPI(args []string) {
 	if len(args) == 0 {
-		fmt.Println("Gunakan: go run . make:api <nama-endpoint>")
+		fmt.Println("Usage: go run . make:api <endpoint-name>")
 		os.Exit(1)
 	}
 	routePath := strings.Trim(args[0], "/")
@@ -360,18 +360,18 @@ import "github.com/NzrlAfndi/Nova/pkg/nova"
 func GET(c *nova.Context) {
 	c.JSON(200, map[string]any{
 		"endpoint": "/api/%s",
-		"message":  "Halo dari Nova API!",
+		"message":  "Response from Nova API",
 	})
 }
 `, pkgName, routePath)
 	_ = os.WriteFile(apiFile, []byte(content), 0644)
 	_, _ = GenerateRoutes()
-	fmt.Printf("✅ API route dibuat & didaftarkan: %s -> /api/%s\n", apiFile, routePath)
+	fmt.Printf("Created and registered API route: %s -> /api/%s\n", apiFile, routePath)
 }
 
 func (a *App) runMakeController(args []string) {
 	if len(args) == 0 {
-		fmt.Println("Gunakan: go run . make:controller <NamaController>")
+		fmt.Println("Usage: go run . make:controller <ControllerName>")
 		os.Exit(1)
 	}
 	name := strings.TrimSuffix(args[0], ".go")
@@ -394,34 +394,34 @@ func (ctrl *%sController) Index(c *nova.Context) {
 }
 `, titleName, titleName, titleName)
 	_ = os.WriteFile(targetFile, []byte(content), 0644)
-	fmt.Printf("✅ Controller dibuat: %s\n", targetFile)
+	fmt.Printf("Created controller: %s\n", targetFile)
 }
 
 func (a *App) runDBPush() {
 	schemaPath := "src/db/schema.prisma"
 	if _, err := os.Stat(schemaPath); os.IsNotExist(err) {
-		fmt.Println("❌ File src/db/schema.prisma tidak ditemukan.")
+		fmt.Println("Error: src/db/schema.prisma not found.")
 		os.Exit(1)
 	}
-	fmt.Println("🗄️  Menjalankan sinkronisasi database dari", schemaPath)
+	fmt.Println("Synchronizing database schema from", schemaPath)
 	cmd := exec.Command("go", "run", "github.com/steebchen/prisma-client-go", "db", "push", "--schema="+schemaPath)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
-		fmt.Println("⚠️  Pastikan prisma-client-go sudah terpasang di go.mod:", err)
+		fmt.Println("Ensure prisma-client-go is installed in go.mod:", err)
 	}
 }
 
 func (a *App) printHelp() {
 	fmt.Println(`Nova Framework CLI
 
-Perintah tersedia:
-  go run . dev                     Jalankan dev server + TSX hot-rebuild
-  go run . build                   Compile TSX & build binary production
-  go run . make:page <route>       Buat halaman baru di src/app/<route>/page.tsx
-  go run . make:api <route>        Buat endpoint API di src/app/api/<route>/route.go
-  go run . make:controller <name>  Buat controller di src/controllers/<name>.go
-  go run . db:push                 Sinkronisasi schema database Prisma`)
+Available commands:
+  go run . dev                     Start development server with TSX live rebuild
+  go run . build                   Compile TSX assets and build production binary
+  go run . make:page <route>       Create a new page at src/app/<route>/page.tsx
+  go run . make:api <route>        Create an API endpoint at src/app/api/<route>/route.go
+  go run . make:controller <name>  Create a controller at src/controllers/<name>.go
+  go run . db:push                 Synchronize Prisma database schema`)
 }
 
 func dirToRouteURL(relDir string) string {

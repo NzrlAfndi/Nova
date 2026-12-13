@@ -17,7 +17,7 @@ func main() {
 	if len(os.Args) > 1 {
 		projectName = strings.TrimSpace(os.Args[1])
 	} else {
-		fmt.Print("✔ Nama proyek: ")
+		fmt.Print("Project name: ")
 		reader := bufio.NewReader(os.Stdin)
 		input, _ := reader.ReadString('\n')
 		projectName = strings.TrimSpace(input)
@@ -72,7 +72,7 @@ func main() {
 	run(projectName, "go", "get", repoModule+"@latest")
 	run(projectName, "go", "mod", "tidy")
 
-	fmt.Printf("\nSelesai! Jalankan:\n  cd %s\n  go run . dev\n", projectName)
+	fmt.Printf("\nProject initialized! Get started:\n  cd %s\n  go run . dev\n", projectName)
 }
 
 func run(dir, name string, args ...string) {
@@ -103,7 +103,7 @@ import (
 func GET(c *nova.Context) {
 	c.JSON(200, map[string]any{
 		"status":    "Online",
-		"message":   "Server Go aktif dan merespons normal",
+		"message":   "Go HTTP server is running and responding normally",
 		"timestamp": time.Now().Format("15:04:05"),
 	})
 }
@@ -118,7 +118,7 @@ type HomeController struct{}
 func (ctrl *HomeController) Index(c *nova.Context) {
 	c.JSON(200, map[string]any{
 		"title":   "HomeController",
-		"message": "Halo! Teks ini dikirim langsung dari src/controllers/home.go",
+		"message": "Hello! This message was served directly from src/controllers/home.go",
 	})
 }
 `
@@ -198,19 +198,19 @@ import { StatusCard } from '../components/StatusCard';
 
 export default function HomePage() {
   const [cursor, setCursor] = useState({ x: -1000, y: -1000 });
-  const [health, setHealth] = useState({ status: 'Memuat...', message: 'Menghubungkan ke /api/health', timestamp: '-' });
-  const [controllerData, setControllerData] = useState({ title: 'Memuat...', message: 'Menghubungkan ke /api/home' });
+  const [health, setHealth] = useState({ status: 'Loading...', message: 'Connecting to /api/health', timestamp: '-' });
+  const [controllerData, setControllerData] = useState({ title: 'Loading...', message: 'Connecting to /api/home' });
 
   useEffect(() => {
     fetch('/api/health')
       .then((res) => res.json())
       .then((data) => setHealth(data))
-      .catch(() => setHealth({ status: 'Offline', message: 'Gagal terhubung ke API', timestamp: '-' }));
+      .catch(() => setHealth({ status: 'Offline', message: 'Failed to connect to API', timestamp: '-' }));
 
     fetch('/api/home')
       .then((res) => res.json())
       .then((data) => setControllerData(data))
-      .catch(() => setControllerData({ title: 'Error', message: 'Gagal memuat data controller' }));
+      .catch(() => setControllerData({ title: 'Error', message: 'Failed to load controller data' }));
   }, []);
 
   return (
@@ -230,7 +230,7 @@ export default function HomePage() {
         padding: '3rem 1.5rem',
       }}
     >
-      {/* Layer bintik dasar redup */}
+      {/* Ambient base dot grid */}
       <div
         style={{
           position: 'fixed',
@@ -241,7 +241,7 @@ export default function HomePage() {
         }}
       />
 
-      {/* Layer bintik menyala mengikuti cursor */}
+      {/* Interactive cursor-following dot highlight */}
       <div
         style={{
           position: 'fixed',
@@ -254,7 +254,7 @@ export default function HomePage() {
         }}
       />
 
-      {/* Konten Utama */}
+      {/* Main Content */}
       <main style={{ position: 'relative', zIndex: 1, maxWidth: '780px', width: '100%' }}>
         <div style={{ textAlign: 'center', marginBottom: '2.75rem' }}>
           <h1
@@ -271,11 +271,11 @@ export default function HomePage() {
           </h1>
 
           <p style={{ color: '#a1a1aa', fontSize: '1.05rem', marginTop: '0.85rem', lineHeight: 1.6 }}>
-            Edit <code style={{ color: '#e4e4e7', background: 'rgba(255,255,255,0.06)', padding: '0.2rem 0.45rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)' }}>src/app/page.tsx</code> untuk mengubah tampilan halaman ini.
+            Edit <code style={{ color: '#e4e4e7', background: 'rgba(255,255,255,0.06)', padding: '0.2rem 0.45rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)' }}>src/app/page.tsx</code> to customize this view.
           </p>
         </div>
 
-        {/* Contoh Hasil Live Data dari API Route & Controller */}
+        {/* Live Data Examples from API Route & Controller */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
           <StatusCard
             icon="server"
@@ -294,7 +294,7 @@ export default function HomePage() {
           />
         </div>
 
-        {/* Panduan Singkat Alur Kerja */}
+        {/* CLI Workflow Quick Reference */}
         <div
           style={{
             background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.01) 100%)',
@@ -309,20 +309,20 @@ export default function HomePage() {
               <polyline points="4 17 10 11 4 5" />
               <line x1="12" y1="19" x2="20" y2="19" />
             </svg>
-            <span>Perintah Generator CLI</span>
+            <span>CLI Generators</span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.75rem', fontSize: '0.82rem' }}>
             <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '8px', padding: '0.75rem' }}>
-              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Buat halaman baru</div>
+              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Scaffold a new page</div>
               <code style={{ color: '#e4e4e7' }}>go run . make:page about</code>
             </div>
             <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '8px', padding: '0.75rem' }}>
-              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Buat endpoint API</div>
+              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Scaffold an API endpoint</div>
               <code style={{ color: '#e4e4e7' }}>go run . make:api users</code>
             </div>
             <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '8px', padding: '0.75rem' }}>
-              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Buat controller</div>
+              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Scaffold a controller</div>
               <code style={{ color: '#e4e4e7' }}>go run . make:controller post</code>
             </div>
           </div>

@@ -31,6 +31,8 @@ var httpMethods = map[string]bool{
 	"HEAD":    true,
 }
 
+// GenerateRoutes scans src/app/api/**/route.go and generates nova_routes_gen.go.
+// It returns true if the generated file changed and requires a Go process reload.
 func GenerateRoutes() (bool, error) {
 	modName, err := readModuleName("go.mod")
 	if err != nil {
@@ -51,7 +53,7 @@ func GenerateRoutes() (bool, error) {
 
 			fileAST, err := parser.ParseFile(fset, path, nil, 0)
 			if err != nil {
-				return fmt.Errorf("gagal parse %s: %w", path, err)
+				return fmt.Errorf("failed to parse %s: %w", path, err)
 			}
 
 			var methods []string
@@ -141,5 +143,5 @@ func readModuleName(goModPath string) (string, error) {
 			return strings.TrimSpace(strings.TrimPrefix(line, "module ")), nil
 		}
 	}
-	return "", fmt.Errorf("deklarasi module tidak ditemukan di %s", goModPath)
+	return "", fmt.Errorf("module declaration not found in %s", goModPath)
 }
