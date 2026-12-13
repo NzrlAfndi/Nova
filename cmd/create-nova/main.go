@@ -29,6 +29,7 @@ func main() {
 
 	dirs := []string{
 		"src/app/api/health",
+		"src/app/api/home",
 		"src/components",
 		"src/controllers",
 		"src/db",
@@ -43,11 +44,15 @@ func main() {
 		}
 	}
 
+	modName := filepath.Base(projectName)
+
 	files := map[string]string{
 		"main.go":                        tplMainGo,
 		"src/app/page.tsx":               tplPageTsx,
 		"src/app/api/health/route.go":    tplHealthRoute,
+		"src/app/api/home/route.go":      strings.ReplaceAll(tplHomeRoute, "nova-app", modName),
 		"src/controllers/home.go":        tplHomeController,
+		"src/components/StatusCard.tsx":  tplStatusCardComponent,
 		"src/db/schema.prisma":           tplSchema,
 		"tsconfig.json":                  tplTsConfig,
 		".gitignore":                     ".nova/\nnova_routes_gen.go\n.env\n*.db\n*.exe\n",
@@ -63,11 +68,11 @@ func main() {
 		}
 	}
 
-	run(projectName, "go", "mod", "init", filepath.Base(projectName))
+	run(projectName, "go", "mod", "init", modName)
 	run(projectName, "go", "get", repoModule+"@latest")
 	run(projectName, "go", "mod", "tidy")
 
-	fmt.Printf("\n✅ Selesai! Jalankan:\n  cd %s\n  go run . dev\n", projectName)
+	fmt.Printf("\nSelesai! Jalankan:\n  cd %s\n  go run . dev\n", projectName)
 }
 
 func run(dir, name string, args ...string) {
@@ -88,71 +93,242 @@ func main() {
 }
 `
 
+const tplHealthRoute = `package health
+
+import (
+	"time"
+	"` + repoModule + `/pkg/nova"
+)
+
+func GET(c *nova.Context) {
+	c.JSON(200, map[string]any{
+		"status":    "Online",
+		"message":   "Server Go aktif dan merespons normal",
+		"timestamp": time.Now().Format("15:04:05"),
+	})
+}
+`
+
+const tplHomeController = `package controllers
+
+import "` + repoModule + `/pkg/nova"
+
+type HomeController struct{}
+
+func (ctrl *HomeController) Index(c *nova.Context) {
+	c.JSON(200, map[string]any{
+		"title":   "HomeController",
+		"message": "Halo! Teks ini dikirim langsung dari src/controllers/home.go",
+	})
+}
+`
+
+const tplHomeRoute = `package home
+
+import (
+	"nova-app/src/controllers"
+	"` + repoModule + `/pkg/nova"
+)
+
+var homeCtrl = &controllers.HomeController{}
+
+func GET(c *nova.Context) {
+	homeCtrl.Index(c)
+}
+`
+
+const tplStatusCardComponent = `interface StatusCardProps {
+  label: string;
+  endpoint: string;
+  value: string;
+  detail: string;
+  icon: 'server' | 'controller';
+}
+
+export function StatusCard({ label, endpoint, value, detail, icon }: StatusCardProps) {
+  return (
+    <div
+      style={{
+        background: 'linear-gradient(180deg, rgba(255,255,255,0.06) 0%, rgba(255,255,255,0.015) 100%)',
+        border: '1px solid rgba(255,255,255,0.1)',
+        boxShadow: 'inset 0 1px 0 0 rgba(255,255,255,0.12), 0 10px 30px -10px rgba(0,0,0,0.8)',
+        borderRadius: '14px',
+        padding: '1.35rem',
+        textAlign: 'left',
+        backdropFilter: 'blur(12px)',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', color: '#a1a1aa', fontSize: '0.8rem', fontWeight: 500 }}>
+          {icon === 'server' ? (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="2" y="2" width="20" height="8" rx="2" ry="2" />
+              <rect x="2" y="14" width="20" height="8" rx="2" ry="2" />
+              <line x1="6" y1="6" x2="6.01" y2="6" />
+              <line x1="6" y1="18" x2="6.01" y2="18" />
+            </svg>
+          ) : (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="16 18 22 12 16 6" />
+              <polyline points="8 6 2 12 8 18" />
+            </svg>
+          )}
+          <span>{label}</span>
+        </div>
+
+        <code style={{ fontSize: '0.72rem', color: '#71717a', background: 'rgba(255,255,255,0.04)', padding: '0.2rem 0.5rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.06)' }}>
+          {endpoint}
+        </code>
+      </div>
+
+      <div style={{ fontSize: '1.05rem', fontWeight: 600, color: '#fafafa', marginBottom: '0.35rem' }}>
+        {value}
+      </div>
+
+      <p style={{ fontSize: '0.84rem', color: '#a1a1aa', lineHeight: 1.5 }}>
+        {detail}
+      </p>
+    </div>
+  );
+}
+`
+
 const tplPageTsx = `import { useState, useEffect } from '$nova/ui';
+import { StatusCard } from '../components/StatusCard';
 
 export default function HomePage() {
-  const [count, setCount] = useState(0);
-  const [apiStatus, setApiStatus] = useState('Memeriksa...');
+  const [cursor, setCursor] = useState({ x: -1000, y: -1000 });
+  const [health, setHealth] = useState({ status: 'Memuat...', message: 'Menghubungkan ke /api/health', timestamp: '-' });
+  const [controllerData, setControllerData] = useState({ title: 'Memuat...', message: 'Menghubungkan ke /api/home' });
 
   useEffect(() => {
     fetch('/api/health')
       .then((res) => res.json())
-      .then((data) => setApiStatus(data.status === 'ok' ? 'Online (Go Server)' : 'Offline'))
-      .catch(() => setApiStatus('Offline'));
+      .then((data) => setHealth(data))
+      .catch(() => setHealth({ status: 'Offline', message: 'Gagal terhubung ke API', timestamp: '-' }));
+
+    fetch('/api/home')
+      .then((res) => res.json())
+      .then((data) => setControllerData(data))
+      .catch(() => setControllerData({ title: 'Error', message: 'Gagal memuat data controller' }));
   }, []);
 
-  const cardStyle = {
-    background: '#18181b',
-    border: '1px solid #27272a',
-    borderRadius: '12px',
-    padding: '1.25rem',
-    textAlign: 'left' as const,
-  };
-
   return (
-    <main style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', padding: '2rem' }}>
-      <div style={{ maxWidth: '720px', width: '100%', textAlign: 'center' }}>
-        <span style={{ display: 'inline-block', padding: '0.35rem 0.85rem', borderRadius: '999px', background: '#18181b', border: '1px solid #27272a', fontSize: '0.8rem', color: '#38bdf8', marginBottom: '1.5rem' }}>
-          ⚡ Zero-Node_Modules Full-Stack Go + TSX
-        </span>
+    <div
+      onMouseMove={(e: any) => setCursor({ x: e.clientX, y: e.clientY })}
+      style={{
+        position: 'relative',
+        minHeight: '100vh',
+        backgroundColor: '#030304',
+        backgroundImage: 'radial-gradient(ellipse 80% 50% at 50% -15%, rgba(255, 255, 255, 0.08), transparent)',
+        color: '#fafafa',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'center',
+        alignItems: 'center',
+        padding: '3rem 1.5rem',
+      }}
+    >
+      {/* Layer bintik dasar redup */}
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          pointerEvents: 'none',
+          backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px)',
+          backgroundSize: '24px 24px',
+        }}
+      />
 
-        <h1 style={{ fontSize: '3.25rem', fontWeight: 800, letterSpacing: '-0.03em', background: 'linear-gradient(to right, #ffffff, #a1a1aa)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>
-          Selamat Datang di Nova
-        </h1>
+      {/* Layer bintik menyala mengikuti cursor */}
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          pointerEvents: 'none',
+          backgroundImage: 'radial-gradient(rgba(255, 255, 255, 0.42) 1.25px, transparent 1.25px)',
+          backgroundSize: '24px 24px',
+          WebkitMaskImage: ` + "`radial-gradient(240px circle at ${cursor.x}px ${cursor.y}px, black 0%, transparent 100%)`" + `,
+          maskImage: ` + "`radial-gradient(240px circle at ${cursor.x}px ${cursor.y}px, black 0%, transparent 100%)`" + `,
+        }}
+      />
 
-        <p style={{ color: '#a1a1aa', fontSize: '1.1rem', marginTop: '1rem', lineHeight: 1.6 }}>
-          Edit <code style={{ color: '#e4e4e7', background: '#27272a', padding: '0.2rem 0.45rem', borderRadius: '6px' }}>src/app/page.tsx</code> dan simpan — browser akan otomatis me-reload perubahanmu.
-        </p>
-
-        <div style={{ display: 'flex', gap: '1rem', justifyContent: 'center', alignItems: 'center', marginTop: '2rem', flexWrap: 'wrap' }}>
-          <button
-            onClick={() => setCount(count + 1)}
-            style={{ background: '#fafafa', color: '#09090b', border: 'none', padding: '0.75rem 1.5rem', borderRadius: '8px', fontWeight: 600, cursor: 'pointer', fontSize: '0.95rem' }}
+      {/* Konten Utama */}
+      <main style={{ position: 'relative', zIndex: 1, maxWidth: '780px', width: '100%' }}>
+        <div style={{ textAlign: 'center', marginBottom: '2.75rem' }}>
+          <h1
+            style={{
+              fontSize: '3.25rem',
+              fontWeight: 800,
+              letterSpacing: '-0.04em',
+              background: 'linear-gradient(180deg, #ffffff 0%, #8e8e93 100%)',
+              WebkitBackgroundClip: 'text',
+              WebkitTextFillColor: 'transparent',
+            }}
           >
-            Interactive Counter: {count}
-          </button>
+            Nova Framework
+          </h1>
 
-          <div style={{ padding: '0.75rem 1.25rem', borderRadius: '8px', background: '#18181b', border: '1px solid #27272a', fontSize: '0.9rem', color: '#a1a1aa' }}>
-            Backend API: <strong style={{ color: '#4ade80' }}>{apiStatus}</strong>
-          </div>
+          <p style={{ color: '#a1a1aa', fontSize: '1.05rem', marginTop: '0.85rem', lineHeight: 1.6 }}>
+            Edit <code style={{ color: '#e4e4e7', background: 'rgba(255,255,255,0.06)', padding: '0.2rem 0.45rem', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.08)' }}>src/app/page.tsx</code> untuk mengubah tampilan halaman ini.
+          </p>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', marginTop: '3rem' }}>
-          <div style={cardStyle}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.4rem' }}>📄 Buat Halaman</h3>
-            <code style={{ fontSize: '0.8rem', color: '#38bdf8' }}>go run . make:page about</code>
+        {/* Contoh Hasil Live Data dari API Route & Controller */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem', marginBottom: '1.5rem' }}>
+          <StatusCard
+            icon="server"
+            label="API Route"
+            endpoint="GET /api/health"
+            value={` + "`Status: ${health.status} (${health.timestamp})`" + `}
+            detail={health.message}
+          />
+
+          <StatusCard
+            icon="controller"
+            label="Controller"
+            endpoint="GET /api/home"
+            value={controllerData.title}
+            detail={controllerData.message}
+          />
+        </div>
+
+        {/* Panduan Singkat Alur Kerja */}
+        <div
+          style={{
+            background: 'linear-gradient(180deg, rgba(255,255,255,0.04) 0%, rgba(255,255,255,0.01) 100%)',
+            border: '1px solid rgba(255,255,255,0.08)',
+            boxShadow: 'inset 0 1px 0 0 rgba(255,255,255,0.08)',
+            borderRadius: '14px',
+            padding: '1.35rem',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.9rem', fontSize: '0.85rem', fontWeight: 600, color: '#e4e4e7' }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#a1a1aa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <polyline points="4 17 10 11 4 5" />
+              <line x1="12" y1="19" x2="20" y2="19" />
+            </svg>
+            <span>Perintah Generator CLI</span>
           </div>
-          <div style={cardStyle}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.4rem' }}>🔌 Buat API Route</h3>
-            <code style={{ fontSize: '0.8rem', color: '#38bdf8' }}>go run . make:api users</code>
-          </div>
-          <div style={cardStyle}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '0.4rem' }}>📦 Build Production</h3>
-            <code style={{ fontSize: '0.8rem', color: '#38bdf8' }}>go run . build</code>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.75rem', fontSize: '0.82rem' }}>
+            <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '8px', padding: '0.75rem' }}>
+              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Buat halaman baru</div>
+              <code style={{ color: '#e4e4e7' }}>go run . make:page about</code>
+            </div>
+            <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '8px', padding: '0.75rem' }}>
+              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Buat endpoint API</div>
+              <code style={{ color: '#e4e4e7' }}>go run . make:api users</code>
+            </div>
+            <div style={{ background: 'rgba(0,0,0,0.45)', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '8px', padding: '0.75rem' }}>
+              <div style={{ color: '#71717a', marginBottom: '0.25rem' }}>Buat controller</div>
+              <code style={{ color: '#e4e4e7' }}>go run . make:controller post</code>
+            </div>
           </div>
         </div>
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }
 `
@@ -201,34 +377,5 @@ export namespace JSX {
   interface IntrinsicElements {
     [elemName: string]: any;
   }
-}
-`
-
-const tplHealthRoute = `package health
-
-import (
-	"time"
-	"` + repoModule + `/pkg/nova"
-)
-
-func GET(c *nova.Context) {
-	c.JSON(200, map[string]any{
-		"status":    "ok",
-		"framework": "Nova",
-		"timestamp": time.Now().Format(time.RFC3339),
-	})
-}
-`
-
-const tplHomeController = `package controllers
-
-import "` + repoModule + `/pkg/nova"
-
-type HomeController struct{}
-
-func (ctrl *HomeController) Index(c *nova.Context) {
-	c.JSON(200, map[string]any{
-		"message": "Halo dari HomeController!",
-	})
 }
 `
